@@ -1,6 +1,9 @@
 package vn.edu.dut.tiu.ui.notification
 
+import android.content.Context
+import android.content.Intent
 import android.os.Bundle
+import android.provider.Settings
 import android.view.View
 import androidx.fragment.app.Fragment
 import androidx.fragment.app.viewModels
@@ -82,19 +85,36 @@ class NotificationSettingsFragment : Fragment(R.layout.fragment_notification_set
 
         b.btnBack.setOnClickListener { findNavController().popBackStack() }
 
-        val isEnabled = ReminderManager.isReminderEnabled(context)
-        b.switchDaily.isChecked = isEnabled
+        // Gán trạng thái ban đầu trước khi gắn listener để tránh ghi đè ngoài ý muốn.
+        b.switchDaily.isChecked = ReminderManager.isReminderEnabled(context)
+        b.switchBudget.isChecked = ReminderManager.isBudgetAlertEnabled(context)
+        b.switchWeekly.isChecked = ReminderManager.isWeeklySummaryEnabled(context)
+        b.switchSocial.isChecked = ReminderManager.isSocialNotificationEnabled(context)
+        b.switchSound.isChecked = ReminderManager.isSoundEnabled(context)
 
         val (hour, minute) = ReminderManager.getReminderTime(context)
         updateTimeText(b, hour, minute)
 
         b.switchDaily.setOnCheckedChangeListener { _, isChecked ->
             ReminderManager.setReminderEnabled(context, isChecked)
-            if (isChecked) {
-                ReminderManager.scheduleReminder(context)
-            } else {
-                ReminderManager.cancelReminder(context)
-            }
+            syncNotificationPreferences(context)
+        }
+
+        b.switchBudget.setOnCheckedChangeListener { _, isChecked ->
+            ReminderManager.setBudgetAlertEnabled(context, isChecked)
+            syncNotificationPreferences(context)
+        }
+
+        b.switchWeekly.setOnCheckedChangeListener { _, isChecked ->
+            ReminderManager.setWeeklySummaryEnabled(context, isChecked)
+        }
+
+        b.switchSocial.setOnCheckedChangeListener { _, isChecked ->
+            ReminderManager.setSocialNotificationEnabled(context, isChecked)
+        }
+
+        b.switchSound.setOnCheckedChangeListener { _, isChecked ->
+            ReminderManager.setSoundEnabled(context, isChecked)
         }
 
         b.rowDailyReminder.setOnClickListener {
@@ -109,11 +129,50 @@ class NotificationSettingsFragment : Fragment(R.layout.fragment_notification_set
             picker.addOnPositiveButtonClickListener {
                 ReminderManager.setReminderTime(context, picker.hour, picker.minute)
                 updateTimeText(b, picker.hour, picker.minute)
-                if (b.switchDaily.isChecked) {
-                    ReminderManager.scheduleReminder(context)
-                }
             }
             picker.show(childFragmentManager, "REMINDER_TIME_PICKER")
+        }
+
+        updatePermissionBanner(b, context)
+    }
+
+    override fun onResume() {
+        super.onResume()
+        val root = view ?: return
+        updatePermissionBanner(FragmentNotificationSettingsBinding.bind(root), requireContext())
+    }
+
+    private fun syncNotificationPreferences(context: Context) {
+        val daily = ReminderManager.isReminderEnabled(context)
+        val budget = ReminderManager.isBudgetAlertEnabled(context)
+        viewLifecycleOwner.lifecycleScope.launch {
+            runCatching {
+                appContainer.authRepository.updateNotificationPreferences(daily, budget)
+            }
+        }
+    }
+
+    private fun updatePermissionBanner(b: FragmentNotificationSettingsBinding, context: Context) {
+        val granted = ReminderManager.areSystemNotificationsEnabled(context)
+        if (granted) {
+            b.cardPermissionBanner.setBackgroundResource(R.drawable.bg_doodle_card)
+            b.textBannerIcon.text = "🔔"
+            b.textBannerTitle.text = "Thông báo đẩy đã sẵn sàng"
+            b.textBannerSubtitle.text = "tiu sẽ đồng hành nhắc bạn ghi chi tiêu đúng giờ mỗi ngày."
+            b.cardPermissionBanner.setOnClickListener(null)
+            b.cardPermissionBanner.isClickable = false
+        } else {
+            b.cardPermissionBanner.setBackgroundResource(R.drawable.bg_doodle_card_warning)
+            b.textBannerIcon.text = "⚠️"
+            b.textBannerTitle.text = "Thông báo đẩy đang tắt"
+            b.textBannerSubtitle.text = "Chạm để mở Cài đặt hệ thống và bật thông báo cho tiu."
+            b.cardPermissionBanner.isClickable = true
+            b.cardPermissionBanner.setOnClickListener {
+                val intent = Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).apply {
+                    putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
+                }
+                runCatching { startActivity(intent) }
+            }
         }
     }
 

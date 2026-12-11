@@ -2,8 +2,6 @@ package vn.edu.dut.tiu.ui.transaction
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import com.google.firebase.auth.FirebaseAuth
-import com.google.firebase.storage.FirebaseStorage
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -26,6 +24,7 @@ import kotlin.coroutines.resumeWithException
 import android.graphics.BitmapFactory
 import android.util.Base64
 import java.io.ByteArrayOutputStream
+import java.io.File
 import com.google.mlkit.vision.common.InputImage
 import com.google.mlkit.vision.text.TextRecognition
 import com.google.mlkit.vision.text.latin.TextRecognizerOptions
@@ -48,6 +47,7 @@ class TransactionEditorViewModel(
     categoryRepo: CategoryRepository,
     private val transactionId: String?,
     private val now: () -> Long = System::currentTimeMillis,
+    private val onExpenseSaved: (suspend (Transaction) -> Unit)? = null,
 ) : ViewModel() {
 
     data class UiState(
@@ -86,6 +86,14 @@ class TransactionEditorViewModel(
     /** Fragment chỉ điền sẵn form một lần (kể cả khi xoay màn hình). */
     var prefillConsumed = false
     var imageArgumentConsumed = false
+    var draftArgumentConsumed = false
+    private var tempCameraFileUri: String? = null
+
+    /** Bản nháp khôi phục từ CameraFragment – ưu tiên hơn dữ liệu gốc khi sửa. */
+    private var hasDraft = false
+    private var draftType: TransactionType? = null
+    private var draftCategoryId: String? = null
+    private var draftDateMillis: Long? = null
 
     private val _state = MutableStateFlow(UiState(isEditing = transactionId != null, dateMillis = now()))
     val state: StateFlow<UiState> = _state.asStateFlow()
@@ -116,10 +124,27 @@ class TransactionEditorViewModel(
                 _events.send(Event.Error("Không tìm thấy giao dịch (có thể đã bị xóa)"))
                 return@launch
             }
-            selectedCategoryId = tx.categoryId
-            _state.update { it.copy(type = tx.type, dateMillis = tx.date, original = tx) }
+            selectedCategoryId = if (hasDraft) draftCategoryId else tx.categoryId
+            _state.update {
+                it.copy(
+                    type = if (hasDraft) draftType ?: tx.type else tx.type,
+                    dateMillis = if (hasDraft) draftDateMillis ?: tx.date else tx.date,
+                    original = tx,
+                )
+            }
             refreshCategories()
         }
+    }
+
+    /** Áp bản nháp (loại, danh mục, ngày) bất kể giao dịch gốc tải xong trước hay sau. */
+    fun applyDraft(type: TransactionType?, categoryId: String?, dateMillis: Long?) {
+        hasDraft = true
+        draftType = type
+        draftCategoryId = categoryId
+        draftDateMillis = dateMillis
+        selectedCategoryId = categoryId
+        _state.update { s -> s.copy(type = type ?: s.type, dateMillis = dateMillis ?: s.dateMillis) }
+        refreshCategories()
     }
 
     private fun refreshCategories() {
@@ -147,13 +172,41 @@ class TransactionEditorViewModel(
     }
 
     fun setImage(uri: String?, isOcrMode: Boolean = false) {
-        if (_state.value.imageUri == uri && _state.value.isOcrMode == isOcrMode) return
+        val currentUri = _state.value.imageUri
+        if (currentUri == uri && _state.value.isOcrMode == isOcrMode) return
+        if (currentUri != uri) {
+            cleanupTempFileIfOwned(tempCameraFileUri)
+            tempCameraFileUri = uri?.takeIf { isOwnedTempCameraUri(it) }
+        }
         ocrJob?.cancel()
         ocrPrefillConsumed = false
         _state.update {
             it.copy(imageUri = uri, isOcrMode = isOcrMode, ocrAmount = null,
                 ocrText = null, isRecognizing = false, ocrError = null)
         }
+    }
+
+    override fun onCleared() {
+        cleanupTempFileIfOwned(tempCameraFileUri)
+        tempCameraFileUri = null
+        super.onCleared()
+    }
+
+    private fun isOwnedTempCameraUri(uriString: String): Boolean {
+        val uri = runCatching { Uri.parse(uriString) }.getOrNull() ?: return false
+        if (uri.scheme != "file") return false
+        val path = uri.path ?: return false
+        val cacheDir = runCatching {
+            File(vn.edu.dut.tiu.TiuApp.instance.cacheDir, "camera_images").canonicalPath
+        }.getOrNull() ?: return false
+        val fileCanonical = runCatching { File(path).canonicalPath }.getOrNull() ?: return false
+        return fileCanonical.startsWith(cacheDir)
+    }
+
+    private fun cleanupTempFileIfOwned(uriString: String?) {
+        if (uriString == null || !isOwnedTempCameraUri(uriString)) return
+        val path = Uri.parse(uriString).path ?: return
+        runCatching { File(path).delete() }
     }
 
     fun consumeOcrPrefill() {
@@ -205,7 +258,16 @@ class TransactionEditorViewModel(
             )
 
             try {
-                if (transactionId == null) transactionRepo.add(tx) else transactionRepo.update(tx)
+                val savedTx = if (transactionId == null) {
+                    val newId = transactionRepo.add(tx)
+                    tx.copy(id = newId)
+                } else {
+                    transactionRepo.update(tx)
+                    tx
+                }
+                if (savedTx.type == TransactionType.EXPENSE) {
+                    runCatching { onExpenseSaved?.invoke(savedTx) }
+                }
                 _events.send(Event.Saved)
             } catch (e: Exception) {
                 _events.send(Event.Error(e.toUserMessage()))
@@ -217,55 +279,66 @@ class TransactionEditorViewModel(
 
     private suspend fun uploadImageToStorage(uriString: String): String {
         return suspendCancellableCoroutine { cont ->
+            var originalBitmap: Bitmap? = null
+            var scaledBitmap: Bitmap? = null
             try {
                 val uri = Uri.parse(uriString)
-                val context = vn.edu.dut.tiu.TiuApp.instance // Cần có context để đọc file
-                
-                // Mở luồng đọc file ảnh
-                val inputStream = context.contentResolver.openInputStream(uri)
-                val originalBitmap = BitmapFactory.decodeStream(inputStream)
-                inputStream?.close()
+                val context = vn.edu.dut.tiu.TiuApp.instance
 
-                if (originalBitmap == null) {
+                val decoded = context.contentResolver.openInputStream(uri)?.use { stream ->
+                    BitmapFactory.decodeStream(stream)
+                }
+                if (decoded == null) {
                     cont.resumeWithException(Exception("Không thể đọc file ảnh"))
                     return@suspendCancellableCoroutine
                 }
+                originalBitmap = decoded
 
-                // Nén ảnh lại (tối đa chiều dài/rộng là 800px)
-                val maxWidth = 800f
-                val maxHeight = 800f
-                val scale = minOf(maxWidth / originalBitmap.width, maxHeight / originalBitmap.height)
-                
-                val scaledBitmap = if (scale < 1) {
+                // Nén ảnh tối đa 800px và hạ dần chất lượng JPEG để giữ dưới ~150KB trong Firestore.
+                val maxDimension = 800f
+                val scale = minOf(maxDimension / decoded.width, maxDimension / decoded.height)
+                val scaled = if (scale < 1f) {
                     Bitmap.createScaledBitmap(
-                        originalBitmap, 
-                        (originalBitmap.width * scale).toInt(), 
-                        (originalBitmap.height * scale).toInt(), 
+                        decoded,
+                        (decoded.width * scale).toInt().coerceAtLeast(1),
+                        (decoded.height * scale).toInt().coerceAtLeast(1),
                         true
                     )
-                } else originalBitmap
+                } else {
+                    decoded
+                }
+                scaledBitmap = scaled
 
-                // Chuyển sang chuỗi Base64 (JPEG, chất lượng 70%)
                 val outputStream = ByteArrayOutputStream()
-                scaledBitmap.compress(Bitmap.CompressFormat.JPEG, 70, outputStream)
+                var quality = 70
+                do {
+                    outputStream.reset()
+                    scaled.compress(Bitmap.CompressFormat.JPEG, quality, outputStream)
+                    quality -= 10
+                } while (outputStream.size() > MAX_RECEIPT_IMAGE_BYTES && quality >= 30)
+
                 val byteArray = outputStream.toByteArray()
                 val base64String = Base64.encodeToString(byteArray, Base64.NO_WRAP)
-                
-                // Giải phóng bộ nhớ
-                if (scaledBitmap != originalBitmap) {
-                    scaledBitmap.recycle()
+                cleanupTempFileIfOwned(uriString)
+                if (tempCameraFileUri == uriString) {
+                    tempCameraFileUri = null
                 }
-                originalBitmap.recycle()
 
-                // Trả về chuỗi prefix Base64 chuẩn để có thể nhúng trực tiếp vào ImageView qua Glide
-                val dataUri = "data:image/jpeg;base64,$base64String"
-                cont.resume(dataUri)
-                
+                cont.resume("data:image/jpeg;base64,$base64String")
             } catch (e: Exception) {
                 e.printStackTrace()
                 cont.resumeWithException(e)
+            } finally {
+                if (scaledBitmap != null && scaledBitmap !== originalBitmap) {
+                    scaledBitmap.recycle()
+                }
+                originalBitmap?.recycle()
             }
         }
+    }
+
+    companion object {
+        private const val MAX_RECEIPT_IMAGE_BYTES = 150_000
     }
 
     fun performOcr(context: android.content.Context, uriString: String) {

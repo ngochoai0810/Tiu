@@ -1,10 +1,14 @@
 package vn.edu.dut.tiu.ui.common
 
+import android.net.Uri
 import android.text.Editable
 import android.text.TextWatcher
+import android.util.Base64
 import android.view.View
 import android.widget.EditText
+import android.widget.ImageView
 import android.widget.TextView
+import com.bumptech.glide.Glide
 import androidx.fragment.app.Fragment
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
@@ -69,6 +73,27 @@ fun initials(name: String?): String {
 fun TextView.showError(message: String?) {
     text = message
     visibility = if (message.isNullOrEmpty()) View.GONE else View.VISIBLE
+}
+
+/**
+ * Tải ảnh hóa đơn hỗ trợ đồng nhất cả chuỗi Base64 (`data:image/...`), URL mạng (`https://`)
+ * và URI cục bộ (`content://`, `file://`).
+ */
+fun ImageView.loadReceiptImage(source: String?) {
+    if (source.isNullOrBlank()) return
+    val model: Any? = if (source.startsWith("data:image")) {
+        runCatching { Base64.decode(source.substringAfter(","), Base64.DEFAULT) }.getOrNull()
+    } else {
+        runCatching { Uri.parse(source) }.getOrNull()
+    }
+    if (model == null) {
+        setImageResource(R.drawable.bg_photo_empty)
+        return
+    }
+    Glide.with(this)
+        .load(model)
+        .error(R.drawable.bg_photo_empty)
+        .into(this)
 }
 
 /** Toggle Chi tiêu / Thu nhập dạng "segmented" theo Figma. */

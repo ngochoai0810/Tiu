@@ -11,6 +11,7 @@ import android.os.Bundle
 import android.util.Log
 import android.view.View
 import android.widget.Toast
+import androidx.activity.addCallback
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.camera.core.Camera
 import androidx.camera.core.TorchState
@@ -33,6 +34,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import androidx.navigation.fragment.findNavController
+import androidx.navigation.navOptions
 import vn.edu.dut.tiu.R
 import vn.edu.dut.tiu.databinding.FragmentCameraBinding
 import vn.edu.dut.tiu.ui.common.setup
@@ -80,11 +82,7 @@ class CameraFragment : Fragment(R.layout.fragment_camera) {
 
     private val pickMediaLauncher = registerForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
         if (uri != null) {
-            val bundle = Bundle().apply {
-                putString("imageUri", uri.toString())
-                putBoolean("isOcrMode", isOcrMode)
-            }
-            findNavController().navigate(R.id.transactionEditorFragment, bundle)
+            deliverImage(uri.toString(), isOcrMode)
         }
     }
 
@@ -97,6 +95,13 @@ class CameraFragment : Fragment(R.layout.fragment_camera) {
         b.tvInstructionSubtitle.visibility = View.GONE
         b.viewFinder.previewStreamState.observe(viewLifecycleOwner) { state ->
             if (state == PreviewView.StreamState.STREAMING) showFirstUseInstructions()
+        }
+
+        if (isReturnResultOnly) {
+            // Back từ Camera (được mở từ form) phải trả người dùng về form kèm bản nháp.
+            requireActivity().onBackPressedDispatcher.addCallback(viewLifecycleOwner) {
+                deliverImage(null, false)
+            }
         }
 
         if (ContextCompat.checkSelfPermission(requireContext(), Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED) {
@@ -397,14 +402,37 @@ class CameraFragment : Fragment(R.layout.fragment_camera) {
                         return
                     }
                     val savedUri = Uri.fromFile(photoFile)
-                    val bundle = Bundle().apply {
-                        putString("imageUri", savedUri.toString())
-                        putBoolean("isOcrMode", captureOcrMode)
-                    }
-                    findNavController().navigate(R.id.transactionEditorFragment, bundle)
+                    deliverImage(savedUri.toString(), captureOcrMode)
                 }
             }
         )
+    }
+
+    private val isReturnResultOnly: Boolean
+        get() = arguments?.getBoolean(ARG_RETURN_RESULT_ONLY, false) == true
+
+    /**
+     * Mở form giao dịch với ảnh vừa chọn. Ở chế độ trả kết quả, chuyển tiếp bản nháp của form
+     * (transactionId, số tiền, ghi chú...) và gỡ Camera khỏi back stack. [uriString] = null khi
+     * người dùng bấm Back để quay lại form mà không chọn ảnh.
+     */
+    private fun deliverImage(uriString: String?, ocrMode: Boolean) {
+        val returnResultOnly = isReturnResultOnly
+        val bundle = if (returnResultOnly) {
+            Bundle(requireArguments()).apply { remove(ARG_RETURN_RESULT_ONLY) }
+        } else {
+            Bundle()
+        }
+        if (uriString != null) {
+            bundle.putString("imageUri", uriString)
+            bundle.putBoolean("isOcrMode", ocrMode)
+        }
+        val options = if (returnResultOnly) {
+            navOptions { popUpTo(R.id.cameraFragment) { inclusive = true } }
+        } else {
+            null
+        }
+        findNavController().navigate(R.id.transactionEditorFragment, bundle, options)
     }
     
     private fun stopCamera() {
@@ -427,5 +455,9 @@ class CameraFragment : Fragment(R.layout.fragment_camera) {
         stopCamera()
         _binding = null
         super.onDestroyView()
+    }
+
+    companion object {
+        const val ARG_RETURN_RESULT_ONLY = "returnResultOnly"
     }
 }

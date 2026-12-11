@@ -3,6 +3,7 @@ package vn.edu.dut.tiu.data.repository
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.UserProfileChangeRequest
 import com.google.firebase.firestore.FirebaseFirestore
+import com.google.firebase.firestore.SetOptions
 import kotlinx.coroutines.tasks.await
 import vn.edu.dut.tiu.data.model.DefaultCategories
 import vn.edu.dut.tiu.data.model.UserProfile
@@ -41,6 +42,17 @@ class FirebaseAuthRepository(
         val uid = currentUserId ?: return null
         val doc = db.collection(FirestorePaths.USERS).document(uid).get().await()
         return FirestoreMapper.toUser(doc)
+    }
+
+    override suspend fun updateNotificationPreferences(notifyDaily: Boolean, notifyBudget: Boolean) {
+        val uid = currentUserId ?: return
+        db.collection(FirestorePaths.USERS)
+            .document(uid)
+            .set(
+                mapOf("notifyDaily" to notifyDaily, "notifyBudget" to notifyBudget),
+                SetOptions.merge()
+            )
+            .await()
     }
 
     override fun signOut() = auth.signOut()

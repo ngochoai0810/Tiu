@@ -83,6 +83,25 @@ class TransactionEditorViewModelTest {
         assertTrue(repo.items.value.isEmpty())
     }
 
+    @Test fun should_keepDraftOverOriginal_when_restoringFromCamera() = runTest {
+        val existing = Transaction(id = "t1", amount = 50_000, categoryId = "an_uong", categoryName = "Ăn uống", date = now)
+        val repo = FakeTransactionRepository(listOf(existing))
+        val vm = newVm(repo, "t1")
+        val income = DefaultCategories.all.first { it.type == TransactionType.INCOME }
+        val yesterday = now - 86_400_000L
+
+        vm.applyDraft(TransactionType.INCOME, income.id, yesterday)
+        assertEquals(TransactionType.INCOME, vm.state.value.type)
+        assertEquals(income.id, vm.state.value.selectedCategory?.id)
+        assertEquals(yesterday, vm.state.value.dateMillis)
+
+        vm.save("70.000", "Lương thêm")
+        val saved = repo.items.value.single()
+        assertEquals("t1", saved.id) // vẫn sửa đúng giao dịch cũ, không tạo mới
+        assertEquals(TransactionType.INCOME, saved.type)
+        assertEquals(70_000L, saved.amount)
+    }
+
 }
 
 class HomeGroupingTest {
