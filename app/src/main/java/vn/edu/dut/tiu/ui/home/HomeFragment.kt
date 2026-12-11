@@ -2,6 +2,7 @@ package vn.edu.dut.tiu.ui.home
 
 import android.content.res.ColorStateList
 import android.graphics.Color
+import android.graphics.drawable.ColorDrawable
 import android.net.Uri
 import android.os.Bundle
 import android.util.Base64
@@ -9,6 +10,7 @@ import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
 import android.widget.ImageView
+import android.widget.TextView
 import androidx.appcompat.app.AlertDialog
 import androidx.fragment.app.Fragment
 import androidx.fragment.app.viewModels
@@ -19,10 +21,14 @@ import androidx.recyclerview.widget.RecyclerView
 import com.bumptech.glide.Glide
 import com.bumptech.glide.load.resource.bitmap.CenterCrop
 import com.bumptech.glide.load.resource.bitmap.RoundedCorners
+import com.google.android.material.bottomsheet.BottomSheetBehavior
+import com.google.android.material.bottomsheet.BottomSheetDialog
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.google.android.material.snackbar.Snackbar
 import vn.edu.dut.tiu.R
 import vn.edu.dut.tiu.data.model.Transaction
+import vn.edu.dut.tiu.data.model.TransactionType
+import vn.edu.dut.tiu.databinding.BottomSheetDayTransactionsBinding
 import vn.edu.dut.tiu.databinding.FragmentHomeBinding
 import vn.edu.dut.tiu.databinding.ItemDayCalendarBinding
 import vn.edu.dut.tiu.ui.common.appContainer
@@ -43,6 +49,10 @@ class HomeFragment : Fragment(R.layout.fragment_home) {
 
     private var photoDialog: AlertDialog? = null
     private var viewingTransactionId: String? = null
+    private var daySheet: BottomSheetDialog? = null
+    private var daySheetBinding: BottomSheetDayTransactionsBinding? = null
+    private var viewingDayDate: LocalDate? = null
+    private var viewingDayPhotoMode: Boolean = false
 
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         val b = FragmentHomeBinding.bind(view)
@@ -88,6 +98,17 @@ class HomeFragment : Fragment(R.layout.fragment_home) {
             if (selectedId != null && !s.loading && s.items.filterIsInstance<HomeItem.Row>().none { it.transaction.id == selectedId }) {
                 photoDialog?.dismiss()
             }
+            val activeDate = viewingDayDate
+            val activeSheet = daySheet
+            val activeBinding = daySheetBinding
+            if (activeDate != null && activeSheet?.isShowing == true && activeBinding != null && !s.loading) {
+                val updatedRows = rowsForDate(s.items, activeDate, viewingDayPhotoMode)
+                if (updatedRows.isEmpty()) {
+                    activeSheet.dismiss()
+                } else {
+                    bindDaySheet(activeBinding, activeDate, updatedRows, viewingDayPhotoMode)
+                }
+            }
             b.textMonth.text = s.monthLabel
             b.btnNextMonth.alpha = if (s.canGoNext) 1f else 0.3f
 
@@ -120,35 +141,117 @@ class HomeFragment : Fragment(R.layout.fragment_home) {
         }
         collectOnStarted(vm.messages) { msg -> Snackbar.make(view, msg, Snackbar.LENGTH_SHORT).show() }
     }
+    private fun rowsForDate(items: List<HomeItem>, date: LocalDate, photoMode: Boolean): List<HomeItem.Row> =
+        items.filterIsInstance<HomeItem.Row>()
+            .filter { DateUtils.toLocalDate(it.transaction.date) == date && (!photoMode || !it.transaction.imageUrl.isNullOrBlank()) }
+
     private fun openDay(date: LocalDate, photoMode: Boolean) {
-        val transactions = vm.state.value.items.filterIsInstance<HomeItem.Row>()
-            .map { it.transaction }
-            .filter { DateUtils.toLocalDate(it.date) == date && (!photoMode || !it.imageUrl.isNullOrBlank()) }
-        if (transactions.isEmpty()) {
+        val rows = rowsForDate(vm.state.value.items, date, photoMode)
+        if (rows.isEmpty()) {
             view?.let { Snackbar.make(it, if (photoMode) "Ngày này chưa có ảnh" else "Ngày này chưa có giao dịch", Snackbar.LENGTH_SHORT).show() }
             return
         }
-        fun open(transaction: Transaction) {
-            if (photoMode) {
-                showPhoto(transaction)
-            } else {
-                findNavController().navigate(R.id.transactionEditorFragment, Bundle().apply {
-                    putString("transactionId", transaction.id)
-                })
-            }
-        }
-        if (transactions.size == 1) {
-            open(transactions.single())
+        if (photoMode && rows.size == 1) {
+            showPhoto(rows.single().transaction)
             return
         }
-        val labels = transactions.map {
-            "${it.categoryName} · ${MoneyFormat.format(it.amount)}${it.note.takeIf(String::isNotBlank)?.let { note -> " · $note" }.orEmpty()}"
-        }.toTypedArray()
-        MaterialAlertDialogBuilder(requireContext())
-            .setTitle("${date.dayOfMonth}/${date.monthValue}/${date.year}")
-            .setItems(labels) { _, index -> open(transactions[index]) }
-            .setNegativeButton("Đóng", null)
-            .show()
+        showDayTransactionsSheet(date, rows, photoMode)
+    }
+
+    private fun showDayTransactionsSheet(date: LocalDate, rows: List<HomeItem.Row>, photoMode: Boolean) {
+        daySheet?.dismiss()
+        val sheetDialog = BottomSheetDialog(requireContext())
+        val sheetBinding = BottomSheetDayTransactionsBinding.inflate(layoutInflater)
+        sheetDialog.setContentView(sheetBinding.root)
+
+        sheetBinding.btnCloseSheet.setOnClickListener { sheetDialog.dismiss() }
+        bindDaySheet(sheetBinding, date, rows, photoMode)
+
+        sheetDialog.setOnShowListener {
+            val sheet = sheetDialog.findViewById<View>(com.google.android.material.R.id.design_bottom_sheet)
+            if (sheet != null) {
+                sheet.setBackgroundColor(Color.TRANSPARENT)
+                sheetDialog.behavior.apply {
+                    skipCollapsed = true
+                    state = BottomSheetBehavior.STATE_EXPANDED
+                }
+            }
+            sheetBinding.sheetScroll.post {
+                val maxScroll = (resources.displayMetrics.heightPixels * 0.55f).toInt()
+                if (sheetBinding.sheetScroll.height > maxScroll) {
+                    sheetBinding.sheetScroll.layoutParams = sheetBinding.sheetScroll.layoutParams.apply {
+                        height = maxScroll
+                    }
+                }
+            }
+        }
+        sheetDialog.setOnDismissListener {
+            if (daySheet === sheetDialog) {
+                daySheet = null
+                daySheetBinding = null
+                viewingDayDate = null
+            }
+        }
+
+        viewingDayDate = date
+        viewingDayPhotoMode = photoMode
+        daySheet = sheetDialog
+        daySheetBinding = sheetBinding
+        sheetDialog.show()
+    }
+
+    private fun bindDaySheet(
+        b: BottomSheetDayTransactionsBinding,
+        date: LocalDate,
+        rows: List<HomeItem.Row>,
+        photoMode: Boolean,
+    ) {
+        b.tvSheetEyebrow.text = if (photoMode) "ẢNH TRONG NGÀY" else "LỊCH SỬ TRONG NGÀY"
+        b.tvSheetDate.text = DateUtils.dayLabel(date)
+        val net = rows.sumOf {
+            if (it.transaction.type == TransactionType.INCOME) it.transaction.amount else -it.transaction.amount
+        }
+        b.tvSheetSummary.text = if (photoMode) {
+            "${rows.size} ảnh chi tiêu"
+        } else {
+            val netText = if (net == 0L) MoneyFormat.format(0L) else MoneyFormat.signed(net, net > 0)
+            "${rows.size} giao dịch · $netText"
+        }
+        b.tvSheetHint.visibility = if (photoMode) View.GONE else View.VISIBLE
+
+        populateTransactionGroup(
+            container = b.rowsContainer,
+            rows = rows,
+            onClick = { tx ->
+                daySheet?.dismiss()
+                if (photoMode) {
+                    showPhoto(tx)
+                } else {
+                    findNavController().navigate(R.id.transactionEditorFragment, Bundle().apply {
+                        putString("transactionId", tx.id)
+                    })
+                }
+            },
+            onLongClick = if (photoMode) null else { tx -> confirmDeleteTransaction(tx) },
+        )
+    }
+
+    private fun confirmDeleteTransaction(tx: Transaction) {
+        val dialogView = layoutInflater.inflate(R.layout.dialog_delete_transaction, null)
+        val dialog = MaterialAlertDialogBuilder(requireContext())
+            .setView(dialogView)
+            .setBackground(ColorDrawable(Color.TRANSPARENT))
+            .create()
+
+        val desc = "“${tx.note.ifBlank { tx.categoryName }}” · ${MoneyFormat.format(tx.amount)} · ${DateUtils.shortDate(tx.date)}"
+        dialogView.findViewById<TextView>(R.id.dialogMessage).text = "$desc\nẢnh và ghi chú cũng sẽ bị xóa."
+
+        dialogView.findViewById<View>(R.id.btnCancel).setOnClickListener { dialog.dismiss() }
+        dialogView.findViewById<View>(R.id.btnConfirmDelete).setOnClickListener {
+            dialog.dismiss()
+            vm.delete(tx)
+        }
+        dialog.show()
     }
 
     private fun showPhoto(transaction: Transaction) {
@@ -190,6 +293,10 @@ class HomeFragment : Fragment(R.layout.fragment_home) {
         photoDialog?.dismiss()
         photoDialog = null
         viewingTransactionId = null
+        daySheet?.dismiss()
+        daySheet = null
+        daySheetBinding = null
+        viewingDayDate = null
         super.onDestroyView()
     }
 

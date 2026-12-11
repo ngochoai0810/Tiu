@@ -11,8 +11,11 @@ object DateUtils {
 
     private val dayMonth = DateTimeFormatter.ofPattern("dd/MM")
     private val fullDate = DateTimeFormatter.ofPattern("dd/MM/yyyy")
+    private val hourMinute = DateTimeFormatter.ofPattern("HH:mm")
 
     fun toLocalDate(millis: Long): LocalDate = Instant.ofEpochMilli(millis).atZone(zone).toLocalDate()
+
+    fun formatTime(millis: Long): String = Instant.ofEpochMilli(millis).atZone(zone).format(hourMinute)
 
     fun startOfDay(date: LocalDate): Long = date.atStartOfDay(zone).toInstant().toEpochMilli()
 

@@ -75,17 +75,23 @@ fun TextView.showError(message: String?) {
     visibility = if (message.isNullOrEmpty()) View.GONE else View.VISIBLE
 }
 
+/** Giải mã nguồn ảnh hóa đơn (Base64 `data:image/...`, URL mạng hoặc URI cục bộ) thành model cho Glide. */
+fun decodeReceiptImageModel(source: String?): Any? {
+    if (source.isNullOrBlank()) return null
+    return if (source.startsWith("data:image")) {
+        runCatching { Base64.decode(source.substringAfter(","), Base64.DEFAULT) }.getOrNull()
+    } else {
+        runCatching { Uri.parse(source) }.getOrNull()
+    }
+}
+
 /**
  * Tải ảnh hóa đơn hỗ trợ đồng nhất cả chuỗi Base64 (`data:image/...`), URL mạng (`https://`)
  * và URI cục bộ (`content://`, `file://`).
  */
 fun ImageView.loadReceiptImage(source: String?) {
     if (source.isNullOrBlank()) return
-    val model: Any? = if (source.startsWith("data:image")) {
-        runCatching { Base64.decode(source.substringAfter(","), Base64.DEFAULT) }.getOrNull()
-    } else {
-        runCatching { Uri.parse(source) }.getOrNull()
-    }
+    val model = decodeReceiptImageModel(source)
     if (model == null) {
         setImageResource(R.drawable.bg_photo_empty)
         return

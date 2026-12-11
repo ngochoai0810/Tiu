@@ -17,5 +17,6 @@
     <color name="tiu_warning_bg">#FDE3DF</color>
     <color name="tiu_success_bg">#E5F4EA</color>
     <color name="tiu_track">#FFE7D1</color>
+    <color name="tiu_divider">#ECE0D1</color>
     <color name="white">#FFFFFF</color>
 </resources>
