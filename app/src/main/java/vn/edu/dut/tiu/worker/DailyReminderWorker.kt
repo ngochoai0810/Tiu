@@ -11,10 +11,35 @@ import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
 import androidx.work.CoroutineWorker
 import androidx.work.WorkerParameters
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withTimeoutOrNull
 import vn.edu.dut.tiu.R
 import vn.edu.dut.tiu.TiuApp
 import vn.edu.dut.tiu.data.model.Notification
+import vn.edu.dut.tiu.data.model.Transaction
+import vn.edu.dut.tiu.domain.BudgetCalculator
 import vn.edu.dut.tiu.ui.MainActivity
+import vn.edu.dut.tiu.util.DateUtils
+import vn.edu.dut.tiu.util.MoneyFormat
+import java.time.LocalDate
+
+private const val DEFAULT_EMPTY_REMINDER_BODY =
+    "Hôm nay bạn chưa ghi khoản chi nào. Chạm để chụp hóa đơn hoặc thêm nhanh!"
+
+/** Tạo tiêu đề & nội dung nhắc nhở thông minh dựa trên việc hôm nay đã ghi giao dịch hay chưa. */
+internal fun buildDailyReminderMessage(
+    todayTransactions: List<Transaction>,
+    customText: String,
+): Pair<String, String> {
+    if (todayTransactions.isEmpty()) {
+        val body = customText.trim().ifEmpty { DEFAULT_EMPTY_REMINDER_BODY }
+        return DailyReminderWorker.TITLE_DAILY_REMINDER to body
+    }
+    val totalExpense = BudgetCalculator.totalExpense(todayTransactions)
+    val title = "Nhật ký hôm nay đã có ${todayTransactions.size} khoản"
+    val body = "Tổng chi hôm nay ${MoneyFormat.format(totalExpense)}. Chạm nếu bạn còn hóa đơn cần bổ sung nhé!"
+    return title to body
+}
 
 class DailyReminderWorker(
     context: Context,
@@ -25,22 +50,38 @@ class DailyReminderWorker(
         if (!ReminderManager.isReminderEnabled(applicationContext)) return Result.success()
 
         val customText = ReminderManager.getReminderText(applicationContext)
-            .takeIf { it.isNotBlank() }
-            ?: "Chạm để thêm hoặc chụp món đồ / hóa đơn."
+        val todayTxs = loadTodayTransactions()
+        val (title, body) = buildDailyReminderMessage(todayTxs, customText)
 
-        showNotification(customText)
-        persistReminderNotification(customText)
+        showNotification(title, body)
+        persistReminderNotification(title, body)
         return Result.success()
     }
 
-    private suspend fun persistReminderNotification(body: String) {
+    private suspend fun loadTodayTransactions(): List<Transaction> {
+        val app = applicationContext as? TiuApp ?: return emptyList()
+        val container = app.container
+        if (container.authRepository.currentUserId == null) return emptyList()
+
+        val today = LocalDate.now(DateUtils.zone)
+        val startMillis = DateUtils.startOfDay(today)
+        val endMillis = DateUtils.startOfDay(today.plusDays(1))
+
+        return runCatching {
+            withTimeoutOrNull(5_000L) {
+                container.transactionRepository.observeRange(startMillis, endMillis).first()
+            }.orEmpty()
+        }.getOrDefault(emptyList())
+    }
+
+    private suspend fun persistReminderNotification(title: String, body: String) {
         val app = applicationContext as? TiuApp ?: return
         val container = app.container
         if (container.authRepository.currentUserId == null) return
         runCatching {
             container.notificationRepository.addNotification(
                 Notification(
-                    title = TITLE_DAILY_REMINDER,
+                    title = title,
                     body = body,
                     type = "REMINDER",
                     timestamp = System.currentTimeMillis(),
@@ -51,7 +92,7 @@ class DailyReminderWorker(
         }
     }
 
-    private fun showNotification(customText: String) {
+    private fun showNotification(title: String, body: String) {
         ReminderManager.ensureNotificationChannels(applicationContext)
 
         val intent = Intent(applicationContext, MainActivity::class.java).apply {
@@ -66,11 +107,12 @@ class DailyReminderWorker(
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
         )
 
-        val soundEnabled = ReminderManager.isSoundEnabled(applicationContext)
+        val soundEnabled = ReminderManager.shouldPlaySound(applicationContext)
         val notification = NotificationCompat.Builder(applicationContext, ReminderManager.CHANNEL_DAILY_REMINDER)
-            .setSmallIcon(R.mipmap.ic_launcher)
-            .setContentTitle(TITLE_DAILY_REMINDER)
-            .setContentText(customText)
+            .setSmallIcon(R.drawable.ic_bell)
+            .setContentTitle(title)
+            .setContentText(body)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(body))
             .setPriority(NotificationCompat.PRIORITY_DEFAULT)
             .setSilent(!soundEnabled)
             .setContentIntent(pendingIntent)
@@ -96,6 +138,6 @@ class DailyReminderWorker(
 
     companion object {
         private const val NOTIFICATION_ID_DAILY = 1
-        private const val TITLE_DAILY_REMINDER = "Ghi lại chi tiêu hôm nay nhé"
+        const val TITLE_DAILY_REMINDER = "Ghi lại chi tiêu hôm nay nhé"
     }
 }

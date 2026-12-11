@@ -43,6 +43,22 @@ object DateUtils {
         return if (date == today) "Hôm nay, ${date.format(dayMonth)}" else date.format(fullDate)
     }
 
+    /** "Vừa xong" · "15 phút trước" · "Hôm nay · 20:15" · "Hôm qua · 19:00" · "01/11 · 08:30". */
+    fun relativeTime(timestampMillis: Long, nowMillis: Long = System.currentTimeMillis()): String {
+        val diffMillis = nowMillis - timestampMillis
+        if (diffMillis < 60_000L) return "Vừa xong"
+        if (diffMillis < 3_600_000L) return "${diffMillis / 60_000L} phút trước"
+
+        val date = toLocalDate(timestampMillis)
+        val today = toLocalDate(nowMillis)
+        val time = formatTime(timestampMillis)
+        return when (date) {
+            today -> "Hôm nay · $time"
+            today.minusDays(1) -> "Hôm qua · $time"
+            else -> "${date.format(dayMonth)} · $time"
+        }
+    }
+
     private fun weekday(date: LocalDate): String {
         val v = date.dayOfWeek.value // 1 = Thứ 2 ... 7 = Chủ nhật
         return if (v == 7) "Chủ nhật" else "Thứ ${v + 1}"

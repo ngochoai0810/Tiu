@@ -204,6 +204,7 @@
 
                 <!-- 4. Lời mời & bạn bè -->
                 <LinearLayout
+                    android:id="@+id/rowSocial"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:gravity="center_vertical"
@@ -226,7 +227,7 @@
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
                             android:layout_marginTop="2dp"
-                            android:text="Khi có người kết bạn hoặc chia sẻ"
+                            android:text="Sắp ra mắt — tính năng bạn bè đang phát triển"
                             android:textAppearance="@style/TextAppearance.Tiu.Caption" />
                     </LinearLayout>
 
@@ -234,7 +235,8 @@
                         android:id="@+id/switchSocial"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:checked="true"
+                        android:checked="false"
+                        android:enabled="false"
                         app:thumbTint="@color/tiu_orange"
                         app:trackTint="@color/tiu_peach" />
                 </LinearLayout>
@@ -329,6 +331,17 @@
                         android:textAppearance="@style/TextAppearance.Tiu.Caption" />
                 </LinearLayout>
             </LinearLayout>
+
+            <TextView
+                android:id="@+id/btnTestNotification"
+                style="@style/Widget.Tiu.Button.Ghost"
+                android:layout_width="match_parent"
+                android:layout_height="52dp"
+                android:layout_marginTop="16dp"
+                android:gravity="center"
+                android:text="Gửi thông báo thử ngay"
+                android:textAppearance="@style/TextAppearance.Tiu.Label"
+                android:textSize="14sp" />
 
         </LinearLayout>
     </ScrollView>

@@ -68,17 +68,6 @@ data class Budget(
 
 /* ---- Các thực thể dưới đây đã có trong ERD, CRUD sẽ làm ở tuần 4–5 ---- */
 
-/** Bảng NOTIFICATION – `users/{uid}/notifications/{id}`. */
-data class AppNotification(
-    val id: String = "",
-    val type: NotificationType = NotificationType.REMINDER,
-    val title: String = "",
-    val body: String = "",
-    val isRead: Boolean = false,
-    val refId: String? = null,
-    val createdAt: Long = 0L,
-)
-
 /** Bảng RECURRING_TRANSACTION – `users/{uid}/recurring/{id}`. */
 data class RecurringTransaction(
     val id: String = "",

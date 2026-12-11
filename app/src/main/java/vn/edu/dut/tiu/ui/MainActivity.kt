@@ -75,6 +75,7 @@ class MainActivity : AppCompatActivity() {
         val target = intent?.getStringExtra(EXTRA_NOTIFICATION_TARGET) ?: TARGET_CAMERA
         val destId = when (target) {
             TARGET_BUDGET -> R.id.budgetFragment
+            TARGET_STATS -> R.id.statsFragment
             else -> R.id.cameraFragment
         }
         if (navController.currentDestination?.id == destId) return
@@ -92,6 +93,7 @@ class MainActivity : AppCompatActivity() {
     ) { isGranted: Boolean ->
         if (isGranted) {
             vn.edu.dut.tiu.worker.ReminderManager.scheduleReminder(this)
+            vn.edu.dut.tiu.worker.ReminderManager.scheduleWeeklySummary(this)
         }
     }
 
@@ -103,11 +105,13 @@ class MainActivity : AppCompatActivity() {
                 ) == PackageManager.PERMISSION_GRANTED
             ) {
                 vn.edu.dut.tiu.worker.ReminderManager.scheduleReminder(this)
+                vn.edu.dut.tiu.worker.ReminderManager.scheduleWeeklySummary(this)
             } else {
                 requestPermissionLauncher.launch(android.Manifest.permission.POST_NOTIFICATIONS)
             }
         } else {
             vn.edu.dut.tiu.worker.ReminderManager.scheduleReminder(this)
+            vn.edu.dut.tiu.worker.ReminderManager.scheduleWeeklySummary(this)
         }
     }
 
@@ -116,5 +120,6 @@ class MainActivity : AppCompatActivity() {
         const val EXTRA_NOTIFICATION_TARGET = "NOTIFICATION_TARGET"
         const val TARGET_CAMERA = "camera"
         const val TARGET_BUDGET = "budget"
+        const val TARGET_STATS = "stats"
     }
 }

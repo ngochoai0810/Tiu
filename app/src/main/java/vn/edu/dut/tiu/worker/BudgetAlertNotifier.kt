@@ -31,7 +31,7 @@ object BudgetAlertNotifier {
 
         val app = context.applicationContext as? TiuApp ?: return
         val container = app.container
-        if (container.authRepository.currentUserId == null) return
+        val uid = container.authRepository.currentUserId ?: return
 
         val month = YearMonth.from(DateUtils.toLocalDate(savedTx.date))
         val budgets = container.budgetRepository.observeMonth(month).first()
@@ -42,15 +42,15 @@ object BudgetAlertNotifier {
             savedTx = savedTx,
             monthTransactions = transactions,
             monthBudgets = budgets,
-            alreadySentKeys = ReminderManager.getSentBudgetAlertKeys(context),
+            alreadySentKeys = ReminderManager.getSentBudgetAlertKeys(context, uid),
         )
         if (alerts.isEmpty()) return
 
         ReminderManager.ensureNotificationChannels(context)
-        val soundEnabled = ReminderManager.isSoundEnabled(context)
+        val soundEnabled = ReminderManager.shouldPlaySound(context)
 
         for (alert in alerts) {
-            ReminderManager.markBudgetAlertSent(context, alert.dedupKey)
+            ReminderManager.markBudgetAlertSent(context, uid, alert.dedupKey)
             runCatching {
                 container.notificationRepository.addNotification(
                     Notification(
@@ -92,7 +92,7 @@ object BudgetAlertNotifier {
         )
 
         val notification = NotificationCompat.Builder(context, ReminderManager.CHANNEL_BUDGET_ALERT)
-            .setSmallIcon(R.mipmap.ic_launcher)
+            .setSmallIcon(R.drawable.ic_bell)
             .setContentTitle(alert.title)
             .setContentText(alert.message)
             .setStyle(NotificationCompat.BigTextStyle().bigText(alert.message))

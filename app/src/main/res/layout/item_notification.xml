@@ -1,20 +1,25 @@
 <?xml version="1.0" encoding="utf-8"?>
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
-    style="@style/Widget.Tiu.Card"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    xmlns:tools="http://schemas.android.com/tools"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
-    android:layout_marginBottom="12dp"
+    android:background="?attr/selectableItemBackground"
+    android:clickable="true"
+    android:focusable="true"
     android:gravity="center_vertical"
-    android:orientation="horizontal">
+    android:orientation="horizontal"
+    android:paddingHorizontal="16dp"
+    android:paddingVertical="14dp">
 
     <TextView
         android:id="@+id/iconNotification"
-        android:layout_width="38dp"
-        android:layout_height="38dp"
+        android:layout_width="44dp"
+        android:layout_height="44dp"
         android:background="@drawable/bg_doodle_card"
         android:gravity="center"
         android:text="🔔"
-        android:textSize="18sp" />
+        android:textSize="20sp" />
 
     <LinearLayout
         android:layout_width="0dp"
@@ -26,32 +31,48 @@
 
         <TextView
             android:id="@+id/textTitle"
-            android:layout_width="wrap_content"
+            android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:text="Tiêu đề thông báo"
-            android:textAppearance="@style/TextAppearance.Tiu.Label" />
+            android:ellipsize="end"
+            android:maxLines="1"
+            android:textColor="@color/tiu_ink"
+            android:textSize="15sp"
+            android:textStyle="bold"
+            tools:text="Sắp chạm hạn mức tháng" />
 
         <TextView
             android:id="@+id/textBody"
-            android:layout_width="wrap_content"
+            android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="2dp"
-            android:text="Nội dung chi tiết thông báo..."
-            android:textAppearance="@style/TextAppearance.Tiu.Caption" />
+            android:ellipsize="end"
+            android:maxLines="2"
+            android:textColor="@color/tiu_text_secondary"
+            android:textSize="13sp"
+            tools:text="Chi tiêu ăn uống đã đạt 82% hạn mức tháng này." />
 
         <TextView
             android:id="@+id/textTime"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:layout_marginTop="4dp"
-            android:text="Thời gian"
-            android:textAppearance="@style/TextAppearance.Tiu.Caption"
-            android:textColor="@color/tiu_text_secondary" />
+            android:textColor="@color/tiu_text_secondary"
+            android:textSize="11.5sp"
+            tools:text="Hôm nay · 20:15" />
     </LinearLayout>
 
     <View
         android:id="@+id/badgeUnread"
         android:layout_width="8dp"
         android:layout_height="8dp"
+        android:layout_marginEnd="6dp"
         android:background="@drawable/bg_badge_notification" />
+
+    <ImageView
+        android:id="@+id/iconChevron"
+        android:layout_width="18dp"
+        android:layout_height="18dp"
+        android:contentDescription="@null"
+        android:src="@drawable/ic_chevron_right"
+        app:tint="@color/tiu_text_secondary" />
 </LinearLayout>

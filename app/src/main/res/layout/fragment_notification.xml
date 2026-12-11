@@ -80,6 +80,7 @@
                     android:textColor="@color/tiu_text_secondary" />
 
                 <TextView
+                    android:id="@+id/textUnreadSeparator"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:text=" · "
@@ -147,11 +148,48 @@
                 android:id="@+id/recyclerNotifications"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="16dp"
+                android:layout_marginTop="12dp"
                 android:nestedScrollingEnabled="false"
                 app:layoutManager="androidx.recyclerview.widget.LinearLayoutManager"
-                tools:itemCount="3"
-                tools:listitem="@layout/item_notification" />
+                tools:itemCount="2"
+                tools:listitem="@layout/item_notification_section" />
+
+            <LinearLayout
+                android:id="@+id/emptyState"
+                style="@style/Widget.Tiu.Card"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="16dp"
+                android:gravity="center"
+                android:orientation="vertical"
+                android:paddingVertical="32dp"
+                android:visibility="gone">
+
+                <TextView
+                    android:layout_width="56dp"
+                    android:layout_height="56dp"
+                    android:background="@drawable/bg_doodle_circle"
+                    android:gravity="center"
+                    android:text="🔔"
+                    android:textSize="22sp" />
+
+                <TextView
+                    android:id="@+id/textEmptyTitle"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="12dp"
+                    android:text="Hộp thư đang trống"
+                    android:textAppearance="@style/TextAppearance.Tiu.H3" />
+
+                <TextView
+                    android:id="@+id/textEmptySubtitle"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="4dp"
+                    android:gravity="center"
+                    android:text="Các nhắc nhở và cảnh báo ngân sách sẽ hiện tại đây."
+                    android:textAppearance="@style/TextAppearance.Tiu.Caption" />
+            </LinearLayout>
 
         </LinearLayout>
     </ScrollView>

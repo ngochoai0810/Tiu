@@ -65,7 +65,7 @@ class HomeAdapter(
     override fun getItemCount(): Int = differ.currentList.size
 
     inner class DayGroupVH(private val b: ItemDayGroupBinding) : RecyclerView.ViewHolder(b.root) {
-        fun bind(group: DayGroup) {
+        internal fun bind(group: DayGroup) {
             val header = group.header
             if (header != null) {
                 b.header.root.visibility = View.VISIBLE
