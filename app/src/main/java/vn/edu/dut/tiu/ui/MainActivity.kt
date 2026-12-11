@@ -1,5 +1,6 @@
 package vn.edu.dut.tiu.ui
 
+import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
@@ -11,13 +12,11 @@ import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.navigation.NavController
 import androidx.navigation.fragment.NavHostFragment
+import androidx.navigation.navOptions
 import androidx.navigation.ui.setupWithNavController
 import vn.edu.dut.tiu.R
 import vn.edu.dut.tiu.TiuApp
 import vn.edu.dut.tiu.databinding.ActivityMainBinding
-import vn.edu.dut.tiu.worker.DailyReminderWorker
-import java.util.Calendar
-import java.util.concurrent.TimeUnit
 
 /** Single-Activity: mọi màn hình là Fragment trong nav_graph. */
 class MainActivity : AppCompatActivity() {
@@ -60,17 +59,33 @@ class MainActivity : AppCompatActivity() {
         handleIntent(intent)
     }
 
-    override fun onNewIntent(intent: android.content.Intent?) {
+    override fun onNewIntent(intent: Intent?) {
         super.onNewIntent(intent)
+        setIntent(intent)
         handleIntent(intent)
     }
 
-    private fun handleIntent(intent: android.content.Intent?) {
-        val openFromNotification = intent?.getBooleanExtra("OPEN_FROM_NOTIFICATION", false) ?: false
-        if (openFromNotification) {
-            // Mở thẳng màn hình nhập liệu nếu bấm từ notification
-            // TODO: Thiết lập DeepLink hoặc điều hướng trực tiếp
+    private fun handleIntent(intent: Intent?) {
+        val openFromNotification = intent?.getBooleanExtra(EXTRA_OPEN_FROM_NOTIFICATION, false) ?: false
+        if (!openFromNotification) return
+
+        intent?.removeExtra(EXTRA_OPEN_FROM_NOTIFICATION)
+        if ((application as TiuApp).container.authRepository.currentUserId == null) return
+
+        val target = intent?.getStringExtra(EXTRA_NOTIFICATION_TARGET) ?: TARGET_CAMERA
+        val destId = when (target) {
+            TARGET_BUDGET -> R.id.budgetFragment
+            TARGET_STATS -> R.id.statsFragment
+            else -> R.id.cameraFragment
         }
+        if (navController.currentDestination?.id == destId) return
+
+        val options = navOptions {
+            launchSingleTop = true
+            popUpTo(R.id.homeFragment) { saveState = true }
+            restoreState = true
+        }
+        runCatching { navController.navigate(destId, null, options) }
     }
 
     private val requestPermissionLauncher = registerForActivityResult(
@@ -78,6 +93,7 @@ class MainActivity : AppCompatActivity() {
     ) { isGranted: Boolean ->
         if (isGranted) {
             vn.edu.dut.tiu.worker.ReminderManager.scheduleReminder(this)
+            vn.edu.dut.tiu.worker.ReminderManager.scheduleWeeklySummary(this)
         }
     }
 
@@ -89,11 +105,21 @@ class MainActivity : AppCompatActivity() {
                 ) == PackageManager.PERMISSION_GRANTED
             ) {
                 vn.edu.dut.tiu.worker.ReminderManager.scheduleReminder(this)
+                vn.edu.dut.tiu.worker.ReminderManager.scheduleWeeklySummary(this)
             } else {
                 requestPermissionLauncher.launch(android.Manifest.permission.POST_NOTIFICATIONS)
             }
         } else {
             vn.edu.dut.tiu.worker.ReminderManager.scheduleReminder(this)
+            vn.edu.dut.tiu.worker.ReminderManager.scheduleWeeklySummary(this)
         }
+    }
+
+    companion object {
+        const val EXTRA_OPEN_FROM_NOTIFICATION = "OPEN_FROM_NOTIFICATION"
+        const val EXTRA_NOTIFICATION_TARGET = "NOTIFICATION_TARGET"
+        const val TARGET_CAMERA = "camera"
+        const val TARGET_BUDGET = "budget"
+        const val TARGET_STATS = "stats"
     }
 }

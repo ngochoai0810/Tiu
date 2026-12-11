@@ -204,6 +204,7 @@
 
                 <!-- 4. Lời mời & bạn bè -->
                 <LinearLayout
+                    android:id="@+id/rowSocial"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:gravity="center_vertical"
@@ -226,7 +227,7 @@
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
                             android:layout_marginTop="2dp"
-                            android:text="Khi có người kết bạn hoặc chia sẻ"
+                            android:text="Sắp ra mắt — tính năng bạn bè đang phát triển"
                             android:textAppearance="@style/TextAppearance.Tiu.Caption" />
                     </LinearLayout>
 
@@ -234,7 +235,8 @@
                         android:id="@+id/switchSocial"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:checked="true"
+                        android:checked="false"
+                        android:enabled="false"
                         app:thumbTint="@color/tiu_orange"
                         app:trackTint="@color/tiu_peach" />
                 </LinearLayout>
@@ -285,16 +287,20 @@
 
             <!-- Banner nhắc bật thông báo hệ thống -->
             <LinearLayout
+                android:id="@+id/cardPermissionBanner"
                 style="@style/Widget.Tiu.Card"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="18dp"
                 android:background="@drawable/bg_doodle_card"
+                android:clickable="true"
+                android:focusable="true"
                 android:gravity="center_vertical"
                 android:orientation="horizontal"
                 android:padding="14dp">
 
                 <TextView
+                    android:id="@+id/textBannerIcon"
                     android:layout_width="36dp"
                     android:layout_height="36dp"
                     android:background="@drawable/bg_doodle_circle"
@@ -310,12 +316,14 @@
                     android:orientation="vertical">
 
                     <TextView
+                        android:id="@+id/textBannerTitle"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
                         android:text="Thông báo đẩy đã sẵn sàng"
                         android:textAppearance="@style/TextAppearance.Tiu.Label" />
 
                     <TextView
+                        android:id="@+id/textBannerSubtitle"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
                         android:layout_marginTop="2dp"
@@ -323,6 +331,17 @@
                         android:textAppearance="@style/TextAppearance.Tiu.Caption" />
                 </LinearLayout>
             </LinearLayout>
+
+            <TextView
+                android:id="@+id/btnTestNotification"
+                style="@style/Widget.Tiu.Button.Ghost"
+                android:layout_width="match_parent"
+                android:layout_height="52dp"
+                android:layout_marginTop="16dp"
+                android:gravity="center"
+                android:text="Gửi thông báo thử ngay"
+                android:textAppearance="@style/TextAppearance.Tiu.Label"
+                android:textSize="14sp" />
 
         </LinearLayout>
     </ScrollView>

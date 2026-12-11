@@ -11,8 +11,11 @@ object DateUtils {
 
     private val dayMonth = DateTimeFormatter.ofPattern("dd/MM")
     private val fullDate = DateTimeFormatter.ofPattern("dd/MM/yyyy")
+    private val hourMinute = DateTimeFormatter.ofPattern("HH:mm")
 
     fun toLocalDate(millis: Long): LocalDate = Instant.ofEpochMilli(millis).atZone(zone).toLocalDate()
+
+    fun formatTime(millis: Long): String = Instant.ofEpochMilli(millis).atZone(zone).format(hourMinute)
 
     fun startOfDay(date: LocalDate): Long = date.atStartOfDay(zone).toInstant().toEpochMilli()
 
@@ -38,6 +41,22 @@ object DateUtils {
     fun shortDate(millis: Long, today: LocalDate = LocalDate.now(zone)): String {
         val date = toLocalDate(millis)
         return if (date == today) "Hôm nay, ${date.format(dayMonth)}" else date.format(fullDate)
+    }
+
+    /** "Vừa xong" · "15 phút trước" · "Hôm nay · 20:15" · "Hôm qua · 19:00" · "01/11 · 08:30". */
+    fun relativeTime(timestampMillis: Long, nowMillis: Long = System.currentTimeMillis()): String {
+        val diffMillis = nowMillis - timestampMillis
+        if (diffMillis < 60_000L) return "Vừa xong"
+        if (diffMillis < 3_600_000L) return "${diffMillis / 60_000L} phút trước"
+
+        val date = toLocalDate(timestampMillis)
+        val today = toLocalDate(nowMillis)
+        val time = formatTime(timestampMillis)
+        return when (date) {
+            today -> "Hôm nay · $time"
+            today.minusDays(1) -> "Hôm qua · $time"
+            else -> "${date.format(dayMonth)} · $time"
+        }
     }
 
     private fun weekday(date: LocalDate): String {

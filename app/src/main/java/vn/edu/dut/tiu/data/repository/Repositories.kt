@@ -20,6 +20,7 @@ interface AuthRepository {
     suspend fun register(displayName: String, email: String, password: String)
     suspend fun sendPasswordReset(email: String)
     suspend fun currentProfile(): UserProfile?
+    suspend fun updateNotificationPreferences(notifyDaily: Boolean, notifyBudget: Boolean) {}
     fun signOut()
 }
 

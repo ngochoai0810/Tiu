@@ -4,78 +4,98 @@ import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
 import androidx.core.content.ContextCompat
+import androidx.recyclerview.widget.AsyncListDiffer
 import androidx.recyclerview.widget.DiffUtil
-import androidx.recyclerview.widget.ListAdapter
 import androidx.recyclerview.widget.RecyclerView
 import vn.edu.dut.tiu.R
 import vn.edu.dut.tiu.data.model.Transaction
-import vn.edu.dut.tiu.data.model.TransactionType
-import vn.edu.dut.tiu.databinding.ItemDayHeaderBinding
-import vn.edu.dut.tiu.databinding.ItemTransactionBinding
+import vn.edu.dut.tiu.databinding.ItemDayGroupBinding
 import vn.edu.dut.tiu.util.MoneyFormat
+
+/** Nhóm các giao dịch của cùng một ngày vào chung một thẻ bo góc. */
+internal data class DayGroup(
+    val header: HomeItem.Header?,
+    val rows: List<HomeItem.Row>,
+)
+
+/** Gom danh sách phẳng [HomeItem] (Header + Row) thành danh sách các thẻ nhóm theo ngày. */
+internal fun groupItemsToDayCards(items: List<HomeItem>): List<DayGroup> {
+    val groups = mutableListOf<DayGroup>()
+    var currentHeader: HomeItem.Header? = null
+    var currentRows = mutableListOf<HomeItem.Row>()
+
+    for (item in items) {
+        when (item) {
+            is HomeItem.Header -> {
+                if (currentHeader != null || currentRows.isNotEmpty()) {
+                    groups.add(DayGroup(currentHeader, currentRows))
+                }
+                currentHeader = item
+                currentRows = mutableListOf()
+            }
+            is HomeItem.Row -> currentRows.add(item)
+        }
+    }
+    if (currentHeader != null || currentRows.isNotEmpty()) {
+        groups.add(DayGroup(currentHeader, currentRows))
+    }
+    return groups
+}
 
 class HomeAdapter(
     private val onClick: (Transaction) -> Unit,
     private val onLongClick: (Transaction) -> Unit,
-) : ListAdapter<HomeItem, RecyclerView.ViewHolder>(Diff) {
+) : RecyclerView.Adapter<HomeAdapter.DayGroupVH>() {
 
-    override fun getItemViewType(position: Int) = when (getItem(position)) {
-        is HomeItem.Header -> TYPE_HEADER
-        is HomeItem.Row -> TYPE_ROW
+    private val differ = AsyncListDiffer(this, DayGroupDiff)
+
+    fun submitList(items: List<HomeItem>) {
+        differ.submitList(groupItemsToDayCards(items))
     }
 
-    override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): RecyclerView.ViewHolder {
-        val inflater = LayoutInflater.from(parent.context)
-        return if (viewType == TYPE_HEADER) {
-            HeaderVH(ItemDayHeaderBinding.inflate(inflater, parent, false))
-        } else {
-            RowVH(ItemTransactionBinding.inflate(inflater, parent, false))
+    override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): DayGroupVH {
+        val b = ItemDayGroupBinding.inflate(LayoutInflater.from(parent.context), parent, false)
+        return DayGroupVH(b)
+    }
+
+    override fun onBindViewHolder(holder: DayGroupVH, position: Int) {
+        holder.bind(differ.currentList[position])
+    }
+
+    override fun getItemCount(): Int = differ.currentList.size
+
+    inner class DayGroupVH(private val b: ItemDayGroupBinding) : RecyclerView.ViewHolder(b.root) {
+        internal fun bind(group: DayGroup) {
+            val header = group.header
+            if (header != null) {
+                b.header.root.visibility = View.VISIBLE
+                b.header.textDay.text = header.label
+                b.header.textDayTotal.text = if (header.net == 0L) {
+                    MoneyFormat.format(0L)
+                } else {
+                    MoneyFormat.signed(header.net, header.net > 0)
+                }
+                val totalColor = when {
+                    header.net > 0 -> R.color.tiu_income
+                    header.net < 0 -> R.color.tiu_expense
+                    else -> R.color.tiu_text_secondary
+                }
+                b.header.textDayTotal.setTextColor(ContextCompat.getColor(b.root.context, totalColor))
+            } else {
+                b.header.root.visibility = View.GONE
+            }
+            populateTransactionGroup(b.rowsContainer, group.rows, onClick, onLongClick)
         }
     }
 
-    override fun onBindViewHolder(holder: RecyclerView.ViewHolder, position: Int) {
-        when (val item = getItem(position)) {
-            is HomeItem.Header -> (holder as HeaderVH).bind(item)
-            is HomeItem.Row -> (holder as RowVH).bind(item)
-        }
-    }
-
-    class HeaderVH(private val b: ItemDayHeaderBinding) : RecyclerView.ViewHolder(b.root) {
-        fun bind(item: HomeItem.Header) {
-            b.textDay.text = item.label
-            b.textDayTotal.text = MoneyFormat.signed(item.net, item.net >= 0)
-        }
-    }
-
-    inner class RowVH(private val b: ItemTransactionBinding) : RecyclerView.ViewHolder(b.root) {
-        fun bind(item: HomeItem.Row) {
-            val tx = item.transaction
-            val isIncome = tx.type == TransactionType.INCOME
-            b.textIcon.text = item.icon
-            b.textCategory.text = tx.categoryName
-            b.textNote.text = tx.note
-            b.textNote.visibility = if (tx.note.isBlank()) View.GONE else View.VISIBLE
-            b.textAmount.text = MoneyFormat.signed(tx.amount, isIncome)
-            b.textAmount.setTextColor(
-                ContextCompat.getColor(b.root.context, if (isIncome) R.color.tiu_income else R.color.tiu_ink)
-            )
-            b.root.setOnClickListener { onClick(tx) }
-            b.root.setOnLongClickListener { onLongClick(tx); true }
-        }
-    }
-
-    private object Diff : DiffUtil.ItemCallback<HomeItem>() {
-        override fun areItemsTheSame(old: HomeItem, new: HomeItem) = when {
-            old is HomeItem.Header && new is HomeItem.Header -> old.date == new.date
-            old is HomeItem.Row && new is HomeItem.Row -> old.transaction.id == new.transaction.id
+    private object DayGroupDiff : DiffUtil.ItemCallback<DayGroup>() {
+        override fun areItemsTheSame(old: DayGroup, new: DayGroup): Boolean = when {
+            old.header != null && new.header != null -> old.header.date == new.header.date
+            old.header == null && new.header == null ->
+                old.rows.firstOrNull()?.transaction?.id == new.rows.firstOrNull()?.transaction?.id
             else -> false
         }
 
-        override fun areContentsTheSame(old: HomeItem, new: HomeItem) = old == new
-    }
-
-    private companion object {
-        const val TYPE_HEADER = 0
-        const val TYPE_ROW = 1
+        override fun areContentsTheSame(old: DayGroup, new: DayGroup): Boolean = old == new
     }
 }
